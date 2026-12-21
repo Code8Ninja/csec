@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2305080c'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2322d3ee' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%2334d399'/%3E%3C/svg%3E">
+<meta name="description" content="Paparan langsung trend serangan siber yang melibatkan Malaysia, berdasarkan data agregat Cloudflare Radar.">
+<title>Radar Serangan Siber Malaysia</title>
+<style>
+  :root{
+    --bg:#05080c; --panel:#0b1219; --panel2:#0e1720; --line:#1b2a36; --line2:#24394a;
+    --txt:#dbe7f0; --dim:#8aa0b2; --faint:#5b7285;
+    --cyan:#22d3ee; --cyan-dim:#0e7490; --amber:#f59e0b; --red:#ef4444; --green:#34d399;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:
+      radial-gradient(1200px 500px at 50% -150px, rgba(34,211,238,.10), transparent 70%),
+      linear-gradient(rgba(34,211,238,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34,211,238,.035) 1px, transparent 1px),
+      var(--bg);
+    background-size:auto, 36px 36px, 36px 36px, auto;
+    color:var(--txt); font-family:var(--sans); line-height:1.5;
+  }
+  .wrap{max-width:1080px; margin:0 auto; padding:16px 14px 40px}
+  header.top{display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:10px; padding:6px 0 14px; border-bottom:1px solid var(--line)}
+  .kicker{font-family:var(--mono); font-size:11px; letter-spacing:.16em; color:var(--cyan); text-transform:uppercase}
+  .kicker .dot{display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--cyan); margin-right:6px; box-shadow:0 0 8px var(--cyan); animation:blink 2s ease-in-out infinite}
+  @keyframes blink{50%{opacity:.35}}
+  h1{font-size:clamp(20px,4.6vw,30px); margin:4px 0 2px; letter-spacing:.01em}
+  .sub{color:var(--dim); font-size:13.5px; margin:0; max-width:62ch}
+  .upd{font-family:var(--mono); font-size:11.5px; color:var(--dim); text-align:right; white-space:nowrap}
+  .upd b{color:var(--txt); font-weight:600}
+
+  .banner{display:none; margin:14px 0 0; padding:10px 12px; border-radius:8px; font-size:13px; font-weight:600; letter-spacing:.02em}
+  .banner.show{display:block}
+  .banner.sample{background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.55); color:#fcd34d}
+  .banner.stale{background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.5); color:#fca5a5}
+  .banner.empty{background:rgba(138,160,178,.1); border:1px solid var(--line2); color:var(--dim)}
+
+  section.card{margin-top:16px; background:linear-gradient(180deg,var(--panel),var(--panel2)); border:1px solid var(--line); border-radius:12px; padding:14px}
+  .card h2{font-size:15px; margin:0 0 2px; letter-spacing:.02em; display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+  .card .hint{color:var(--dim); font-size:12.5px; margin:0 0 10px}
+  .tag{font-family:var(--mono); font-size:10px; letter-spacing:.08em; padding:2px 7px; border-radius:999px; border:1px solid var(--line2); color:var(--dim); text-transform:uppercase}
+  .tag.stale{border-color:rgba(245,158,11,.6); color:#fcd34d}
+  .tag.ok{border-color:rgba(52,211,153,.45); color:#6ee7b7}
+
+  .statusRow{display:grid; grid-template-columns:auto 1fr; gap:14px; align-items:center}
+  @media (max-width:640px){ .statusRow{grid-template-columns:1fr} }
+  .badge{display:inline-flex; align-items:center; gap:9px; font-family:var(--mono); font-weight:700; font-size:clamp(17px,4vw,22px); letter-spacing:.06em; padding:10px 16px; border-radius:10px; border:1px solid; text-transform:uppercase}
+  .badge .led{width:11px; height:11px; border-radius:50%}
+  .badge.biasa{color:#6ee7b7; border-color:rgba(52,211,153,.5); background:rgba(52,211,153,.08)}
+  .badge.biasa .led{background:var(--green); box-shadow:0 0 8px var(--green)}
+  .badge.naik{color:#fca5a5; border-color:rgba(239,68,68,.6); background:rgba(239,68,68,.12)}
+  .badge.naik .led{background:var(--red); box-shadow:0 0 10px var(--red); animation:blink 1s ease-in-out infinite}
+  .badge.unknown{color:var(--dim); border-color:var(--line2); background:rgba(138,160,178,.06)}
+  .badge.unknown .led{background:var(--faint)}
+  .badge small{font-size:11px; font-weight:500; letter-spacing:.04em; color:var(--dim); text-transform:none}
+  .statusMeta{font-size:13px; color:var(--dim); min-width:0}
+  .statusMeta p{margin:0 0 4px}
+  .statusMeta .warn{color:#fcd34d}
+  .kv{display:flex; flex-wrap:wrap; gap:6px 16px; font-family:var(--mono); font-size:12px; color:var(--dim); margin-top:6px}
+  .kv b{color:var(--txt); font-weight:600}
+
+  .mapBox{position:relative; margin-top:4px}
+  svg.map{display:block; width:100%; height:auto; background:radial-gradient(ellipse at 65% 45%, rgba(34,211,238,.07), transparent 65%); border:1px solid var(--line); border-radius:10px}
+  .mapNote{font-size:12px; color:var(--dim); margin-top:8px}
+  .mapFallback{display:none; padding:18px 12px; text-align:center; color:var(--dim); font-size:13px; border:1px dashed var(--line2); border-radius:10px}
+  .arc-base{fill:none; stroke:rgba(34,211,238,.22); stroke-linecap:round}
+  .arc-run{fill:none; stroke:var(--cyan); stroke-linecap:round; stroke-dasharray:.18 1.02; animation:comet 2.9s linear infinite; filter:drop-shadow(0 0 3px rgba(34,211,238,.85))}
+  .arc-run.hot{stroke:#f59e0b; filter:drop-shadow(0 0 3px rgba(245,158,11,.85))}
+  @keyframes comet{from{stroke-dashoffset:1.2}to{stroke-dashoffset:0}}
+  .origin-dot{fill:#22d3ee}
+  .origin-dot.hot{fill:#f59e0b}
+  .my-ring{fill:none; stroke:#34d399; stroke-width:1.4; transform-origin:center; transform-box:fill-box; animation:ping 2.2s ease-out infinite}
+  @keyframes ping{0%{transform:scale(1); opacity:.9}100%{transform:scale(3.4); opacity:0}}
+  .country{fill:#0f1b26; stroke:#1d3040; stroke-width:.4}
+  .country.my{fill:#123b33; stroke:#34d399; stroke-width:.7}
+
+  ul.origins{list-style:none; margin:10px 0 0; padding:0; display:grid; gap:7px}
+  ul.origins li{display:grid; grid-template-columns:44px 1fr auto; gap:10px; align-items:center; font-size:13px}
+  ul.origins .cc{font-family:var(--mono); font-size:11px; color:var(--cyan); border:1px solid var(--line2); border-radius:5px; text-align:center; padding:2px 0; background:rgba(34,211,238,.06)}
+  ul.origins .nm{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  ul.origins .bar{grid-column:2 / 4; height:4px; border-radius:2px; background:rgba(138,160,178,.14); overflow:hidden; margin-top:-3px}
+  ul.origins .bar i{display:block; height:100%; background:linear-gradient(90deg,var(--cyan-dim),var(--cyan)); border-radius:2px}
+  ul.origins .val{font-family:var(--mono); font-size:12px; color:var(--txt)}
+  ul.origins li:first-child .bar i{background:linear-gradient(90deg,#92400e,var(--amber))}
+
+  .charts{display:grid; gap:16px}
+  .chartHead{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px}
+  .chartHead h3{font-size:14px; margin:0; font-weight:600}
+  .chartMeta{font-family:var(--mono); font-size:11.5px; color:var(--dim); margin:0 0 6px}
+  svg.chart{display:block; width:100%; height:auto}
+  .ch-grid{stroke:rgba(138,160,178,.14); stroke-width:.6}
+  .ch-axis{fill:var(--faint); font-family:var(--mono); font-size:7.5px}
+  .ch-line{fill:none; stroke:var(--cyan); stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round}
+  .ch-dot{fill:var(--cyan); stroke:#05080c; stroke-width:1}
+  .ch-hot .ch-line{stroke:#f59e0b}
+  .ch-hot .ch-dot{fill:#f59e0b}
+  .ch-empty{padding:26px 10px; text-align:center; color:var(--dim); font-size:13px; border:1px dashed var(--line2); border-radius:10px}
+  .seriesNote{font-size:12px; color:var(--dim); margin:8px 0 0}
+
+  .tips{margin:0; padding:0; list-style:none; display:grid; gap:9px}
+  .tips li{display:grid; grid-template-columns:26px 1fr; gap:10px; align-items:start; font-size:13.5px}
+  .tips .n{font-family:var(--mono); font-size:11px; color:var(--cyan); border:1px solid var(--line2); border-radius:6px; text-align:center; padding:2px 0; background:rgba(34,211,238,.06)}
+  .tips b{color:var(--txt)}
+
+  footer{margin-top:20px; padding-top:14px; border-top:1px solid var(--line); color:var(--dim); font-size:12px}
+  footer p{margin:0 0 7px}
+  footer .credit{color:var(--txt); font-weight:600}
+  footer code{font-family:var(--mono); font-size:11px; color:#9fc4d6}
+  .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <div class="kicker"><span class="dot"></span>Paparan langsung · Malaysia</div>
+      <h1>Radar Serangan Siber Malaysia</h1>
+      <p class="sub">Trend serangan siber yang melibatkan Malaysia berdasarkan data agregat Cloudflare Radar. Dikemas kini setiap 15 minit.</p>
+    </div>
+    <div class="upd" id="updated">Memuatkan…</div>
+  </header>
+
+  <noscript><div class="banner empty show">JavaScript diperlukan untuk memaparkan data. Data mentah boleh dibaca di <a href="/api/data" style="color:#22d3ee">/api/data</a>.</div></noscript>
+
+  <div class="banner" id="banner" role="status"></div>
+
+  <!-- STATUS -->
+  <section class="card" aria-labelledby="h-status">
+    <h2 id="h-status">Status semasa <span class="tag" id="statusTag"></span></h2>
+    <p class="hint">Penunjuk ringkas berdasarkan trend 24 jam sahaja.</p>
+    <div class="statusRow">
+      <div><span class="badge unknown" id="badge"><span class="led"></span><span id="badgeText">TIADA DATA</span></span></div>
+      <div class="statusMeta">
+        <p id="statusExplain">Menunggu data…</p>
+        <p class="warn">⚠ Ini <b>BUKAN</b> tahap ancaman rasmi. Ia hanya penunjuk trend: “Naik” jika nilai terkini &gt; 1.5× median 24 jam.</p>
+        <div class="kv" id="statusKv"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAP -->
+  <section class="card" aria-labelledby="h-map">
+    <h2 id="h-map">Peta: dari mana serangan L7 ke atas Malaysia? <span class="tag" id="mapTag">24 jam</span></h2>
+    <p class="hint" id="originsHint">Negara asal serangan aplikasi web (L7) yang menyasarkan Malaysia.</p>
+    <div class="mapBox">
+      <svg class="map" id="map" viewBox="0 0 800 400" role="img" aria-label="Peta dunia dengan arka daripada negara asal serangan ke Malaysia"></svg>
+      <div class="mapFallback" id="mapFallback">Peta tidak dapat dimuatkan (pustaka CDN disekat). Senarai negara asal masih dipaparkan di bawah.</div>
+    </div>
+    <p class="mapNote">Arka menunjukkan <b>agregat trend</b> bagi 24 jam terakhir — bukan serangan langsung individu. Lokasi asal ialah lokasi IP klien seperti dianggarkan oleh Cloudflare; ia mungkin berbeza daripada lokasi sebenar penyerang.</p>
+    <ul class="origins" id="originsList"></ul>
+    <p class="mapNote" id="originsNote"></p>
+  </section>
+
+  <!-- CHARTS -->
+  <section class="card" aria-labelledby="h-charts">
+    <h2 id="h-charts">Trend 24 jam</h2>
+    <p class="hint">Setiap titik = satu jam. Nilai diskalakan 0–1 kepada paras tertinggi dalam 24 jam (bukan bilangan serangan).</p>
+    <div class="charts">
+      <div id="chartL3">
+        <div class="chartHead"><h3>L3/L4 (DDoS) menyasarkan Malaysia</h3><span class="tag" id="tagL3"></span></div>
+        <p class="chartMeta" id="metaL3"></p>
+        <div id="bodyL3"></div>
+        <p class="seriesNote" id="noteL3"></p>
+      </div>
+      <div id="chartL7">
+        <div class="chartHead"><h3>L7 (web) berasal dari Malaysia</h3><span class="tag" id="tagL7"></span></div>
+        <p class="chartMeta" id="metaL7"></p>
+        <div id="bodyL7"></div>
+        <p class="seriesNote" id="noteL7"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TIPS -->
+  <section class="card" aria-labelledby="h-tips">
+    <h2 id="h-tips">Apa patut buat</h2>
+    <p class="hint">Langkah asas yang munasabah untuk organisasi dan pengguna di Malaysia.</p>
+    <ol class="tips">
+      <li><span class="n">1</span><span><b>Kemas kini &amp; lindungi.</b> Pastikan sistem, plugin dan kata laluan dikemas kini, hidupkan pengesahan dua faktor (2FA), dan gunakan WAF serta had kadar (rate limit) di laman web.</span></li>
+      <li><span class="n">2</span><span><b>Pantau &amp; sandarkan.</b> Semak log pelayan dan amaran keselamatan dengan kerap, dan simpan sandaran data di luar talian yang boleh dipulihkan dengan cepat.</span></li>
+      <li><span class="n">3</span><span><b>Lapor &amp; rujuk.</b> Jika berlaku serangan atau gangguan, hubungi pembekal perkhidmatan anda dan salurkan laporan kepada MyCERT (CyberSecurity Malaysia) melalui Cyber999.</span></li>
+    </ol>
+  </section>
+
+  <footer>
+    <p class="credit">Data: Cloudflare Radar (CC BY-NC 4.0).</p>
+    <p><b>Tentang data:</b> “L3/L4 menyasarkan Malaysia” menggunakan penapis sasaran (<code>direction=TARGET</code>, <code>location=MY</code>) bagi siri masa serangan rangkaian. Bagi L3/L4, lokasi ditentukan oleh lokasi pusat data Cloudflare, bukan IP sumber (kerana IP sumber boleh dipalsukan).</p>
+    <p>Endpoint siri masa L7 Radar hanya menapis mengikut lokasi <b>sumber</b> (tiada pilihan sasaran), jadi carta L7 menunjukkan serangan yang <b>berasal dari</b> Malaysia — bukan serangan ke atas Malaysia. Senarai negara asal di peta ialah negara asal serangan L7 yang menyasarkan Malaysia.</p>
+    <p>Arka pada peta menggambarkan trend agregat bagi tempoh 24 jam dan <b>bukan</b> serangan langsung individu. Nilai L7 ialah peratus seperti dilaporkan Radar, bukan bilangan serangan. Data Radar hanya meliputi trafik yang diperhatikan oleh Cloudflare.</p>
+    <p>Tiada iklan di laman ini. Tiada token API dihantar ke pelayar — pelawat hanya membaca data tersimpan melalui <code>/api/data</code>.</p>
+  </footer>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+(function(){
+  'use strict';
+  var COORDS = "AD|Andorra|42.50|1.50\nAE|United Arab Emirates|24.00|54.00\nAF|Afghanistan|33.00|65.00\nAG|Antigua and Barbuda|17.05|-61.80\nAI|Anguilla|18.25|-63.17\nAL|Albania|41.00|20.00\nAM|Armenia|40.00|45.00\nAO|Angola|-12.50|18.50\nAQ|Antarctica|-90.00|0.00\nAR|Argentina|-34.00|-64.00\nAS|American Samoa|-14.33|-170.00\nAT|Austria|47.33|13.33\nAU|Australia|-27.00|133.00\nAW|Aruba|12.50|-69.97\nAX|\u00c5land Islands|60.12|19.90\nAZ|Azerbaijan|40.50|47.50\nBA|Bosnia and Herzegovina|44.00|18.00\nBB|Barbados|13.17|-59.53\nBD|Bangladesh|24.00|90.00\nBE|Belgium|50.83|4.00\nBF|Burkina Faso|13.00|-2.00\nBG|Bulgaria|43.00|25.00\nBH|Bahrain|26.00|50.55\nBI|Burundi|-3.50|30.00\nBJ|Benin|9.50|2.25\nBL|Saint Barth\u00e9lemy|18.50|-63.42\nBM|Bermuda|32.33|-64.75\nBN|Brunei|4.50|114.67\nBO|Bolivia|-17.00|-65.00\nBQ|Caribbean Netherlands|12.18|-68.25\nBR|Brazil|-10.00|-55.00\nBS|Bahamas|24.25|-76.00\nBT|Bhutan|27.50|90.50\nBV|Bouvet Island|-54.43|3.40\nBW|Botswana|-22.00|24.00\nBY|Belarus|53.00|28.00\nBZ|Belize|17.25|-88.75\nCA|Canada|60.00|-95.00\nCC|Cocos (Keeling) Islands|-12.50|96.83\nCD|DR Congo|0.00|25.00\nCF|Central African Republic|7.00|21.00\nCG|Congo|-1.00|15.00\nCH|Switzerland|47.00|8.00\nCI|Ivory Coast|8.00|-5.00\nCK|Cook Islands|-21.23|-159.77\nCL|Chile|-30.00|-71.00\nCM|Cameroon|6.00|12.00\nCN|China|35.00|105.00\nCO|Colombia|4.00|-72.00\nCR|Costa Rica|10.00|-84.00\nCU|Cuba|21.50|-80.00\nCV|Cape Verde|16.00|-24.00\nCW|Cura\u00e7ao|12.12|-68.93\nCX|Christmas Island|-10.50|105.67\nCY|Cyprus|35.00|33.00\nCZ|Czechia|49.75|15.50\nDE|Germany|51.00|9.00\nDJ|Djibouti|11.50|43.00\nDK|Denmark|56.00|10.00\nDM|Dominica|15.42|-61.33\nDO|Dominican Republic|19.00|-70.67\nDZ|Algeria|28.00|3.00\nEC|Ecuador|-2.00|-77.50\nEE|Estonia|59.00|26.00\nEG|Egypt|27.00|30.00\nEH|Western Sahara|24.50|-13.00\nER|Eritrea|15.00|39.00\nES|Spain|40.00|-4.00\nET|Ethiopia|8.00|38.00\nFI|Finland|64.00|26.00\nFJ|Fiji|-18.00|175.00\nFK|Falkland Islands|-51.75|-59.00\nFM|Micronesia|6.92|158.25\nFO|Faroe Islands|62.00|-7.00\nFR|France|46.00|2.00\nGA|Gabon|-1.00|11.75\nGB|United Kingdom|54.00|-2.00\nGD|Grenada|12.12|-61.67\nGE|Georgia|42.00|43.50\nGF|French Guiana|4.00|-53.00\nGG|Guernsey|49.47|-2.58\nGH|Ghana|8.00|-2.00\nGI|Gibraltar|36.13|-5.35\nGL|Greenland|72.00|-40.00\nGM|Gambia|13.47|-16.57\nGN|Guinea|11.00|-10.00\nGP|Guadeloupe|16.25|-61.58\nGQ|Equatorial Guinea|2.00|10.00\nGR|Greece|39.00|22.00\nGS|South Georgia|-54.50|-37.00\nGT|Guatemala|15.50|-90.25\nGU|Guam|13.47|144.78\nGW|Guinea-Bissau|12.00|-15.00\nGY|Guyana|5.00|-59.00\nHK|Hong Kong|22.27|114.19\nHM|Heard Island and McDonald Islands|-53.10|72.52\nHN|Honduras|15.00|-86.50\nHR|Croatia|45.17|15.50\nHT|Haiti|19.00|-72.42\nHU|Hungary|47.00|20.00\nID|Indonesia|-5.00|120.00\nIE|Ireland|53.00|-8.00\nIL|Israel|31.47|35.13\nIM|Isle of Man|54.25|-4.50\nIN|India|20.00|77.00\nIO|British Indian Ocean Territory|-6.00|71.50\nIQ|Iraq|33.00|44.00\nIR|Iran|32.00|53.00\nIS|Iceland|65.00|-18.00\nIT|Italy|42.83|12.83\nJE|Jersey|49.25|-2.17\nJM|Jamaica|18.25|-77.50\nJO|Jordan|31.00|36.00\nJP|Japan|36.00|138.00\nKE|Kenya|1.00|38.00\nKG|Kyrgyzstan|41.00|75.00\nKH|Cambodia|13.00|105.00\nKI|Kiribati|1.42|173.00\nKM|Comoros|-12.17|44.25\nKN|Saint Kitts and Nevis|17.33|-62.75\nKP|North Korea|40.00|127.00\nKR|South Korea|37.00|127.50\nKW|Kuwait|29.50|45.75\nKY|Cayman Islands|19.50|-80.50\nKZ|Kazakhstan|48.00|68.00\nLA|Laos|18.00|105.00\nLB|Lebanon|33.83|35.83\nLC|Saint Lucia|13.88|-60.97\nLI|Liechtenstein|47.27|9.53\nLK|Sri Lanka|7.00|81.00\nLR|Liberia|6.50|-9.50\nLS|Lesotho|-29.50|28.50\nLT|Lithuania|56.00|24.00\nLU|Luxembourg|49.75|6.17\nLV|Latvia|57.00|25.00\nLY|Libya|25.00|17.00\nMA|Morocco|32.00|-5.00\nMC|Monaco|43.73|7.40\nMD|Moldova|47.00|29.00\nME|Montenegro|42.50|19.30\nMF|Saint Martin|18.08|-63.95\nMG|Madagascar|-20.00|47.00\nMH|Marshall Islands|9.00|168.00\nMK|North Macedonia|41.83|22.00\nML|Mali|17.00|-4.00\nMM|Myanmar|22.00|98.00\nMN|Mongolia|46.00|105.00\nMO|Macau|22.17|113.55\nMP|Northern Mariana Islands|15.20|145.75\nMQ|Martinique|14.67|-61.00\nMR|Mauritania|20.00|-12.00\nMS|Montserrat|16.75|-62.20\nMT|Malta|35.83|14.58\nMU|Mauritius|-20.28|57.55\nMV|Maldives|3.25|73.00\nMW|Malawi|-13.50|34.00\nMX|Mexico|23.00|-102.00\nMY|Malaysia|2.50|112.50\nMZ|Mozambique|-18.25|35.00\nNA|Namibia|-22.00|17.00\nNC|New Caledonia|-21.50|165.50\nNE|Niger|16.00|8.00\nNF|Norfolk Island|-29.03|167.95\nNG|Nigeria|10.00|8.00\nNI|Nicaragua|13.00|-85.00\nNL|Netherlands|52.50|5.75\nNO|Norway|62.00|10.00\nNP|Nepal|28.00|84.00\nNR|Nauru|-0.53|166.92\nNU|Niue|-19.03|-169.87\nNZ|New Zealand|-41.00|174.00\nOM|Oman|21.00|57.00\nPA|Panama|9.00|-80.00\nPE|Peru|-10.00|-76.00\nPF|French Polynesia|-15.00|-140.00\nPG|Papua New Guinea|-6.00|147.00\nPH|Philippines|13.00|122.00\nPK|Pakistan|30.00|70.00\nPL|Poland|52.00|20.00\nPM|Saint Pierre and Miquelon|46.83|-56.33\nPN|Pitcairn Islands|-25.07|-130.10\nPR|Puerto Rico|18.25|-66.50\nPS|Palestine|31.90|35.20\nPT|Portugal|39.50|-8.00\nPW|Palau|7.50|134.50\nPY|Paraguay|-23.00|-58.00\nQA|Qatar|25.50|51.25\nRE|R\u00e9union|-21.15|55.50\nRO|Romania|46.00|25.00\nRS|Serbia|44.00|21.00\nRU|Russia|60.00|100.00\nRW|Rwanda|-2.00|30.00\nSA|Saudi Arabia|25.00|45.00\nSB|Solomon Islands|-8.00|159.00\nSC|Seychelles|-4.58|55.67\nSD|Sudan|15.00|30.00\nSE|Sweden|62.00|15.00\nSG|Singapore|1.37|103.80\nSH|Saint Helena, Ascension and Tristan da Cunha|-15.95|-5.72\nSI|Slovenia|46.12|14.82\nSJ|Svalbard and Jan Mayen|78.00|20.00\nSK|Slovakia|48.67|19.50\nSL|Sierra Leone|8.50|-11.50\nSM|San Marino|43.77|12.42\nSN|Senegal|14.00|-14.00\nSO|Somalia|10.00|49.00\nSR|Suriname|4.00|-56.00\nSS|South Sudan|7.00|30.00\nST|S\u00e3o Tom\u00e9 and Pr\u00edncipe|1.00|7.00\nSV|El Salvador|13.83|-88.92\nSX|Sint Maarten|18.03|-63.05\nSY|Syria|35.00|38.00\nSZ|Eswatini|-26.50|31.50\nTC|Turks and Caicos Islands|21.75|-71.58\nTD|Chad|15.00|19.00\nTF|French Southern and Antarctic Lands|-49.25|69.17\nTG|Togo|8.00|1.17\nTH|Thailand|15.00|100.00\nTJ|Tajikistan|39.00|71.00\nTK|Tokelau|-9.00|-172.00\nTL|Timor-Leste|-8.83|125.92\nTM|Turkmenistan|40.00|60.00\nTN|Tunisia|34.00|9.00\nTO|Tonga|-20.00|-175.00\nTR|T\u00fcrkiye|39.00|35.00\nTT|Trinidad and Tobago|11.00|-61.00\nTV|Tuvalu|-8.00|178.00\nTW|Taiwan|23.50|121.00\nTZ|Tanzania|-6.00|35.00\nUA|Ukraine|49.00|32.00\nUG|Uganda|1.00|32.00\nUM|United States Minor Outlying Islands|19.30|166.63\nUS|United States|38.00|-97.00\nUY|Uruguay|-33.00|-56.00\nUZ|Uzbekistan|41.00|64.00\nVA|Vatican City|41.90|12.45\nVC|Saint Vincent and the Grenadines|13.25|-61.20\nVE|Venezuela|8.00|-66.00\nVG|British Virgin Islands|18.43|-64.62\nVI|United States Virgin Islands|18.35|-64.93\nVN|Vietnam|16.17|107.83\nVU|Vanuatu|-16.00|167.00\nWF|Wallis and Futuna|-13.30|-176.20\nWS|Samoa|-13.58|-172.33\nXK|Kosovo|42.67|21.17\nYE|Yemen|15.00|48.00\nYT|Mayotte|-12.83|45.17\nZA|South Africa|-29.00|24.00\nZM|Zambia|-15.00|30.00\nZW|Zimbabwe|-20.00|30.00";          // "CC|Nama|lat|lon" per baris
+  var COORD = {};
+  COORDS.split('\n').forEach(function(line){
+    var p = line.split('|');
+    if (p.length === 4) COORD[p[0]] = { name: p[1], lat: parseFloat(p[2]), lon: parseFloat(p[3]) };
+  });
+  var MY = { lon: 101.97, lat: 4.21, name: 'Malaysia' };
+  var WORLD_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
+
+  var state = { data: null };
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function fmtTime(iso, withDate){
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d)) return '—';
+    try {
+      return new Intl.DateTimeFormat('ms-MY', withDate
+        ? { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }
+        : { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    } catch (e) { return d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; }
+  }
+  function fmtHour(iso){
+    try {
+      return new Intl.DateTimeFormat('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+    } catch (e) { return String(iso).slice(11, 16); }
+  }
+  function fmtNum(v, digits){
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    return Number(v).toLocaleString('ms-MY', { maximumFractionDigits: digits == null ? 1 : digits });
+  }
+  function emptyMsg(what){
+    if (state.data && state.data.source === 'sample') return 'Tiada data (data contoh tidak lengkap).';
+    if (state.data && state.data.stale) return 'Tiada data terkini — kemas kini gagal dan tiada data baik terdahulu untuk ' + what + '. Cuba lagi selepas kitaran cron seterusnya (15 minit).';
+    return 'Tiada data untuk ' + what + ' pada masa ini.';
+  }
+  function median(arr){
+    var a = arr.filter(function(v){ return isFinite(v); }).sort(function(x, y){ return x - y; });
+    if (!a.length) return null;
+    var m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  }
+  function normText(s){
+    if (!s) return '';
+    if (s.normalization === 'MIN0_MAX') return 'Nilai relatif 0–1 (1 = paras tertinggi dalam 24 jam). Bukan bilangan serangan.';
+    if (s.normalization === 'PERCENTAGE') return 'Nilai peratus (%) seperti dilaporkan Radar.';
+    return 'Normalisasi: ' + (s.normalization || 'tidak dinyatakan') + '.';
+  }
+  function seriesBadge(s){
+    if (!s || !s.values || s.values.length < 2) return { level: 'unknown', label: 'TIADA DATA' };
+    var v = s.values.filter(isFinite);
+    var latest = v[v.length - 1], med = median(v);
+    var naik = med === 0 ? latest > 0 : latest > 1.5 * med;
+    return {
+      level: naik ? 'naik' : 'biasa',
+      label: naik ? 'NAIK' : 'BIASA',
+      latest: latest, median: med,
+      ratio: med > 0 ? latest / med : null
+    };
+  }
+
+  /* ---------------- Render: status ---------------- */
+  function renderStatus(d){
+    var badge = $('badge'), badgeText = $('badgeText'), explain = $('statusExplain'), kv = $('statusKv');
+    var s3 = d && d.sections && d.sections.l3, s7 = d && d.sections && d.sections.l7;
+    var b3 = seriesBadge(s3), b7 = seriesBadge(s7);
+    var primary = b3.level !== 'unknown' ? { b: b3, label: 'L3/L4 menyasarkan Malaysia', key: 'L3' } : { b: b7, label: 'L7 berasal dari Malaysia', key: 'L7' };
+    badge.className = 'badge ' + (primary.b.level === 'unknown' ? 'unknown' : primary.b.level);
+    badgeText.textContent = primary.b.label;
+    if (primary.b.level === 'unknown') {
+      explain.textContent = emptyMsg('pengiraan status');
+    } else {
+      explain.innerHTML = 'Berdasarkan <b>' + esc(primary.label) + '</b>: ' +
+        (primary.b.level === 'naik' ? 'nilai terkini lebih tinggi daripada biasa.' : 'nilai terkini dalam julat biasa.') +
+        (primary.b.ratio != null ? ' Nisbah terkini/median = <b>' + fmtNum(primary.b.ratio, 2) + '×</b>.' : '');
+    }
+    function kvHtml(name, s, b){
+      if (!s || !s.values || s.values.length < 2) return '<span>' + esc(name) + ': <b>tiada data</b></span>';
+      return '<span>' + esc(name) + ': terkini <b>' + fmtNum(b.latest, 3) + '</b> · median <b>' + fmtNum(b.median, 3) + '</b>' +
+        (b.ratio != null ? ' · nisbah <b>' + fmtNum(b.ratio, 2) + '×</b>' : '') + '</span>';
+    }
+    kv.innerHTML = kvHtml('L3 sasaran MY', s3, b3) + kvHtml('L7 sumber MY', s7, b7);
+    if (!d) {
+      $('statusTag').textContent = 'tiada data';
+      $('statusTag').className = 'tag';
+    } else {
+      $('statusTag').textContent = d.source === 'sample' ? 'data contoh' : (d.stale ? 'data lapuk' : 'langsung');
+      $('statusTag').className = 'tag ' + (d.stale ? 'stale' : 'ok');
+    }
+  }
+
+  /* ---------------- Render: origins list ---------------- */
+  function renderOrigins(d){
+    var o = d && d.sections && d.sections.origins;
+    var list = $('originsList'), note = $('originsNote'), hint = $('originsHint'), tag = $('mapTag');
+    list.innerHTML = '';
+    if (!o || !o.rows || !o.rows.length) {
+      hint.textContent = 'Negara asal serangan L7 yang menyasarkan Malaysia.';
+      note.textContent = emptyMsg('senarai negara asal') + (o && o.error ? ' Ralat kemas kini: ' + o.error + '.' : '');
+      return;
+    }
+    hint.textContent = o.label || 'Negara asal serangan L7 yang menyasarkan Malaysia.';
+    var max = Math.max.apply(null, o.rows.map(function(r){ return r.value; })) || 1;
+    var isPct = o.method !== 'sample';
+    o.rows.forEach(function(r){
+      var li = document.createElement('li');
+      var pctW = Math.max(2, Math.round((r.value / max) * 100));
+      li.innerHTML = '<span class="cc">' + esc(r.code) + '</span>' +
+        '<span class="nm">' + esc(r.name || r.code) + '</span>' +
+        '<span class="val">' + fmtNum(r.value, 2) + (isPct ? '%' : '') + '</span>' +
+        '<span class="bar"><i style="width:' + pctW + '%"></i></span>';
+      list.appendChild(li);
+    });
+    var bits = [];
+    if (o.note) bits.push(o.note);
+    if (o.lastUpdated) bits.push('Data Radar dikemas kini: ' + fmtTime(o.lastUpdated, true) + ' MYT.');
+    if (o.error) bits.push('⚠ Bahagian ini tidak dapat dikemas kini (' + o.error + '); memaparkan data baik terakhir' + (o.staleSince ? ' dari ' + fmtTime(o.staleSince, true) + ' MYT' : '') + '.');
+    note.textContent = bits.join(' ');
+    tag.textContent = o.error ? 'data lapuk · 24 jam' : '24 jam';
+    tag.className = 'tag' + (o.error ? ' stale' : '');
+  }
+
+  /* ---------------- Render: charts ---------------- */
+  function renderChart(prefix, s, label){
+    var tag = $('tag' + prefix), meta = $('meta' + prefix), body = $('body' + prefix), note = $('note' + prefix);
+    var b = seriesBadge(s);
+    tag.textContent = b.label + (b.ratio != null ? ' · ' + fmtNum(b.ratio, 2) + '× median' : '');
+    tag.className = 'tag ' + (b.level === 'naik' ? 'stale' : (b.level === 'biasa' ? 'ok' : ''));
+    if (!s || !s.values || s.values.length < 2) {
+      meta.textContent = '';
+      body.innerHTML = '<div class="ch-empty">' + esc(emptyMsg('carta 24 jam')) + '</div>';
+      note.textContent = s && s.error ? 'Ralat kemas kini: ' + s.error + '.' : '';
+      return;
+    }
+    var values = s.values, stamps = s.timestamps || [];
+    var max = Math.max.apply(null, values) || 1;
+    max = Math.max(max, 0.0001);
+    var W = 360, H = 120, padL = 22, padR = 6, padT = 8, padB = 16;
+    var iw = W - padL - padR, ih = H - padT - padB;
+    var x = function(i){ return padL + (values.length === 1 ? iw / 2 : (i / (values.length - 1)) * iw); };
+    var y = function(v){ return padT + ih - (v / max) * ih; };
+    var line = values.map(function(v, i){ return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); }).join(' ');
+    var area = line + ' L' + x(values.length - 1).toFixed(1) + ' ' + (padT + ih) + ' L' + x(0).toFixed(1) + ' ' + (padT + ih) + ' Z';
+    var gid = 'grad' + prefix;
+    var hot = b.level === 'naik';
+    var ticks = [];
+    [0, 0.5, 1].forEach(function(f){
+      var yy = padT + ih - f * ih;
+      ticks.push('<line class="ch-grid" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '"/>');
+      ticks.push('<text class="ch-axis" x="' + (padL - 4) + '" y="' + (yy + 2.5).toFixed(1) + '" text-anchor="end">' + fmtNum(f * max, 2) + '</text>');
+    });
+    var xs = [0, Math.floor((values.length - 1) / 2), values.length - 1];
+    var xl = xs.map(function(i, k){
+      var anchor = k === 0 ? 'start' : (k === xs.length - 1 ? 'end' : 'middle');
+      return '<text class="ch-axis" x="' + x(i).toFixed(1) + '" y="' + (H - 3) + '" text-anchor="' + anchor + '">' + esc(stamps[i] ? fmtHour(stamps[i]) : ('#' + (i + 1))) + '</text>';
+    }).join('');
+    var lastX = x(values.length - 1), lastY = y(values[values.length - 1]);
+    var med = median(values);
+    var medLine = med != null ? '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(med).toFixed(1) + '" y2="' + y(med).toFixed(1) + '" stroke="rgba(245,158,11,.55)" stroke-width=".8" stroke-dasharray="3 3"/>' : '';
+    body.innerHTML =
+      '<svg class="chart' + (hot ? ' ch-hot' : '') + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(label) + '">' +
+        '<defs>' +
+          '<linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="' + (hot ? '#f59e0b' : '#22d3ee') + '" stop-opacity=".32"/>' +
+            '<stop offset="100%" stop-color="' + (hot ? '#f59e0b' : '#22d3ee') + '" stop-opacity="0"/>' +
+          '</linearGradient>' +
+        '</defs>' +
+        ticks.join('') + medLine +
+        '<path class="ch-area" d="' + area + '" fill="url(#' + gid + ')"/>' +
+        '<path class="ch-line" d="' + line + '"/>' +
+        '<circle class="ch-dot" cx="' + lastX.toFixed(1) + '" cy="' + lastY.toFixed(1) + '" r="2.6"/>' +
+        xl +
+      '</svg>';
+    var metaBits = [normText(s)];
+    if (s.startTime && s.endTime) metaBits.push('Tempoh: ' + fmtTime(s.startTime, true) + ' → ' + fmtTime(s.endTime, false) + ' MYT');
+    if (s.lastUpdated) metaBits.push('Dikemas kini Radar: ' + fmtTime(s.lastUpdated, true) + ' MYT');
+    meta.textContent = metaBits.join(' · ');
+    var notes = [];
+    if (s.note) notes.push(s.note);
+    notes.push('Garis putus-putus = median 24 jam.');
+    if (s.error) notes.push('⚠ Tidak dapat dikemas kini (' + s.error + '); memaparkan data baik terakhir' + (s.staleSince ? ' dari ' + fmtTime(s.staleSince, true) + ' MYT' : '') + '.');
+    note.textContent = notes.join(' ');
+  }
+
+  /* ---------------- Render: banners & header ---------------- */
+  function renderBanners(d){
+    var b = $('banner');
+    if (!d) { b.className = 'banner empty show'; b.textContent = 'Data belum tersedia. Cron pertama akan mengisi data dalam masa 15 minit.'; return; }
+    var msgs = [], cls = 'banner show ';
+    if (d.source === 'sample') { msgs.push('DATA CONTOH — tiada token API ditetapkan; nombor di bawah ialah data olok-olok, bukan data sebenar Cloudflare Radar.'); cls += 'sample'; }
+    else if (d.stale) { msgs.push('DATA MUNGKIN LAPUK — sebahagian kemas kini gagal' + (d.staleSince ? ' sejak ' + fmtTime(d.staleSince, true) + ' MYT' : '') + '. Data baik terakhir dipaparkan.'); cls += 'stale'; }
+    b.className = msgs.length ? cls : 'banner';
+    b.textContent = msgs.join(' ');
+  }
+  function renderUpdated(d){
+    var el = $('updated');
+    if (!d) { el.textContent = 'Tiada data'; return; }
+    var bits = [];
+    bits.push('Dikemas kini: <b>' + esc(fmtTime(d.generatedAt, true)) + ' MYT</b>');
+    bits.push('Sumber: <b>' + (d.source === 'sample' ? 'data contoh' : 'Cloudflare Radar') + '</b>');
+    el.innerHTML = bits.join('<br>');
+  }
+
+  function renderAll(d){
+    state.data = d;
+    renderBanners(d);
+    renderUpdated(d);
+    renderStatus(d);
+    renderOrigins(d);
+    renderChart('L3', d && d.sections && d.sections.l3, 'Carta 24 jam serangan L3/L4 yang menyasarkan Malaysia');
+    renderChart('L7', d && d.sections && d.sections.l7, 'Carta 24 jam serangan L7 yang berasal dari Malaysia');
+    drawMap(d);
+  }
+
+  /* ---------------- Map ---------------- */
+  var mapDrawn = false;
+  function arcsFor(d){
+    var o = d && d.sections && d.sections.origins;
+    if (!o || !o.rows) return [];
+    return o.rows.filter(function(r){ return COORD[r.code] && r.code !== 'MY'; }).map(function(r, i){
+      var c = COORD[r.code];
+      return { code: r.code, name: r.name || c.name, value: r.value, lon: c.lon, lat: c.lat, rank: i };
+    });
+  }
+  function arcsSig(arcs){
+    return arcs.map(function(a){ return a.code + ':' + a.value; }).join(',');
+  }
+  function showMapFallback(){
+    $('map').style.display = 'none';
+    $('mapFallback').style.display = 'block';
+  }
+  function drawMap(d){
+    var svg = $('map');
+    var arcs = arcsFor(d);
+    var sig = arcsSig(arcs);
+    // Pustaka CDN (d3/topojson) mungkin belum siap kerana skrip defer dimuatkan selepas skrip ini.
+    if (!(window.d3 && window.topojson)) {
+      if (!window.__libWait) {
+        window.__libWait = true;
+        var retry = function(){
+          if (window.d3 && window.topojson) { $('map').style.display = ''; $('mapFallback').style.display = 'none'; drawMap(state.data || d); }
+        };
+        window.addEventListener('load', retry);
+        setTimeout(retry, 1500);
+        setTimeout(function(){ if (!(window.d3 && window.topojson)) showMapFallback(); }, 6000);
+      }
+      return;
+    }
+    if (window.__mapBusy) return;
+    if (mapDrawn && sig === window.__arcSig) return;   // tiada perubahan data
+    window.__mapBusy = true;
+    $('mapFallback').style.display = 'none';
+    svg.style.display = '';
+
+    var width = 800, height = 400;
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    svg.innerHTML = '';
+    var NS = 'http://www.w3.org/2000/svg';
+    var proj = d3.geoNaturalEarth1().fitExtent([[8, 8], [width - 8, height - 8]], { type: 'Sphere' });
+    var path = d3.geoPath(proj);
+    var gBase = document.createElementNS(NS, 'g');
+    var gArcs = document.createElementNS(NS, 'g');
+    var gDots = document.createElementNS(NS, 'g');
+    svg.appendChild(gBase); svg.appendChild(gArcs); svg.appendChild(gDots);
+
+    // Graticule & globe outline
+    var grat = document.createElementNS(NS, 'path');
+    grat.setAttribute('d', path(d3.geoGraticule10()) || '');
+    grat.setAttribute('fill', 'none');
+    grat.setAttribute('stroke', 'rgba(34,211,238,.08)');
+    grat.setAttribute('stroke-width', '0.5');
+    gBase.appendChild(grat);
+    var sphere = document.createElementNS(NS, 'path');
+    sphere.setAttribute('d', path({ type: 'Sphere' }) || '');
+    sphere.setAttribute('fill', 'none');
+    sphere.setAttribute('stroke', '#1b2a36');
+    sphere.setAttribute('stroke-width', '1');
+    gBase.appendChild(sphere);
+
+    function paintArcs(){
+      var maxV = Math.max.apply(null, arcs.map(function(a){ return a.value; })) || 1;
+      arcs.forEach(function(a, i){
+        var interp = d3.geoInterpolate([a.lon, a.lat], [MY.lon, MY.lat]);
+        var pts = [];
+        for (var k = 0; k <= 40; k++) pts.push(interp(k / 40));
+        var dStr = path({ type: 'LineString', coordinates: pts });
+        if (!dStr) return;
+        var w = 0.9 + (a.value / maxV) * 2.2;
+        var hot = i === 0;
+        var base = document.createElementNS(NS, 'path');
+        base.setAttribute('d', dStr);
+        base.setAttribute('class', 'arc-base');
+        base.setAttribute('stroke-width', w);
+        gArcs.appendChild(base);
+        var run = document.createElementNS(NS, 'path');
+        run.setAttribute('d', dStr);
+        run.setAttribute('pathLength', '1');
+        run.setAttribute('class', 'arc-run' + (hot ? ' hot' : ''));
+        run.setAttribute('stroke-width', Math.max(1.2, w));
+        run.style.animationDelay = (-i * 0.42) + 's';
+        run.style.animationDuration = (2.3 + (i % 4) * 0.35) + 's';
+        var title = document.createElementNS(NS, 'title');
+        title.textContent = a.name + ' → Malaysia: ' + fmtNum(a.value, 2) + '%';
+        run.appendChild(title);
+        gArcs.appendChild(run);
+
+        var p = proj([a.lon, a.lat]);
+        if (p) {
+          var dot = document.createElementNS(NS, 'circle');
+          dot.setAttribute('cx', p[0].toFixed(1));
+          dot.setAttribute('cy', p[1].toFixed(1));
+          dot.setAttribute('r', (2 + (a.value / maxV) * 2.5).toFixed(1));
+          dot.setAttribute('class', 'origin-dot' + (hot ? ' hot' : ''));
+          gDots.appendChild(dot);
+          var t = document.createElementNS(NS, 'title');
+          t.textContent = a.name + ': ' + fmtNum(a.value, 2) + '%';
+          dot.appendChild(t);
+        }
+      });
+      var mp = proj([MY.lon, MY.lat]);
+      if (mp) {
+        var ring = document.createElementNS(NS, 'circle');
+        ring.setAttribute('cx', mp[0].toFixed(1)); ring.setAttribute('cy', mp[1].toFixed(1));
+        ring.setAttribute('r', '4'); ring.setAttribute('class', 'my-ring');
+        gDots.appendChild(ring);
+        var core = document.createElementNS(NS, 'circle');
+        core.setAttribute('cx', mp[0].toFixed(1)); core.setAttribute('cy', mp[1].toFixed(1));
+        core.setAttribute('r', '3.2'); core.setAttribute('fill', '#34d399');
+        gDots.appendChild(core);
+        var lbl = document.createElementNS(NS, 'text');
+        lbl.setAttribute('x', (mp[0] + 7).toFixed(1)); lbl.setAttribute('y', (mp[1] + 3).toFixed(1));
+        lbl.setAttribute('fill', '#6ee7b7'); lbl.setAttribute('font-size', '10');
+        lbl.setAttribute('font-family', 'ui-monospace,Menlo,Consolas,monospace');
+        lbl.textContent = 'MY';
+        gDots.appendChild(lbl);
+      }
+      window.__arcSig = sig;
+      mapDrawn = true;
+      window.__mapBusy = false;
+    }
+
+    function paintCountries(topo){
+      if (!topo) return;
+      var feats = topojson.feature(topo, topo.objects.countries).features;
+      feats.forEach(function(f){
+        var el = document.createElementNS(NS, 'path');
+        el.setAttribute('d', path(f) || '');
+        var isMy = (String(f.id) === '458') || (f.properties && f.properties.name === 'Malaysia');
+        el.setAttribute('class', 'country' + (isMy ? ' my' : ''));
+        gBase.appendChild(el);
+      });
+    }
+
+    if (window.__worldTopo) { paintCountries(window.__worldTopo); paintArcs(); return; }
+    fetch(WORLD_URL).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(topo){
+      window.__worldTopo = topo;
+      paintCountries(topo);
+      paintArcs();
+    }).catch(function(){
+      // Peta dunia gagal dimuatkan (CDN disekat): tunjuk nota sandaran, bukan arka terapung.
+      window.__mapBusy = false;
+      showMapFallback();
+    });
+  }
+
+  /* ---------------- Data loading ---------------- */
+  function load(){
+    fetch('/api/data', { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(j){
+      if (j && j.ok) renderAll(j);
+      else if (j && j.error === 'no_data') renderAll(null);
+      else renderAll(null);
+    }).catch(function(){
+      // Jika rangkaian gagal, kekalkan paparan terakhir jika ada.
+      if (!state.data) renderAll(null);
+      var b = $('banner');
+      b.className = 'banner stale show';
+      b.textContent = 'Gagal memuatkan data dari pelayan. Cuba lagi sebentar.';
+    });
+  }
+  load();
+  setInterval(load, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) load(); });
+  window.addEventListener('resize', function(){ /* viewBox responsif; tiada tindakan */ });
+})();
+</script>
+</body>
+</html>

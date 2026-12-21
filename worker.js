@@ -1,0 +1,441 @@
+/**
+ * Radar Serangan Siber Malaysia — satu Cloudflare Worker.
+ *
+ *  - Cron (setiap 15 minit) mengambil data Cloudflare Radar, simpan ke Workers KV (kunci `radar:my:latest`).
+ *  - Pelawat hanya membaca GET /api/data (dibaca dari KV). Token CF_API_TOKEN tidak pernah dihantar ke pelayar.
+ *  - Jika satu panggilan API gagal, bahagian itu mengekalkan data baik yang terakhir dan ditanda `stale`.
+ *  - Jika CF_API_TOKEN tiada, data contoh dijana dan ditanda source: "sample" (paparan: "DATA CONTOH").
+ *
+ * Rujukan semantik Radar (disemak pada dokumentasi rasmi):
+ *  - L3 timeseries: `direction=TARGET` + `location=MY` => serangan yang menyasarkan Malaysia.
+ *  - L7 timeseries: TIADA parameter `direction`; `location=MY` => lokasi SUMBER serangan. Dilabel dengan jujur.
+ *  - L7 top/locations/origin?location=MY => negara asal serangan yang menyasarkan Malaysia (glosari Radar).
+ *    Skema OpenAPI tidak menyenaraikan `location` di sini, jadi kita semak sama ada penapis itu benar-benar
+ *    digunakan (bandingkan dengan senarai global); jika diabaikan, kita jatuh ke pendekatan pasangan serangan.
+ *  - L7 top/attacks => pasangan (asal, sasaran) dengan nilai % daripada semua permintaan L7 yang dimitigasi global.
+ */
+
+const RADAR_API = 'https://api.cloudflare.com/client/v4/radar';
+const KV_KEY = 'radar:my:latest';
+const LOCATION = 'MY';
+
+const L3_LABEL = 'Serangan L3/L4 (DDoS) yang menyasarkan Malaysia';
+const L3_NOTE =
+  'Tapisan direction=TARGET dengan location=MY: lokasi sasaran ialah Malaysia. Bagi L3/L4, lokasi ditentukan oleh lokasi pusat data Cloudflare (bukan IP klien) kerana IP sumber boleh dipalsukan.';
+const L7_LABEL = 'Serangan L7 (aplikasi web) yang berasal dari Malaysia';
+const L7_NOTE =
+  'Endpoint siri masa L7 Cloudflare Radar hanya menapis mengikut lokasi sumber (tiada pilihan sasaran). Jadi carta ini menunjukkan serangan yang BERASAL dari Malaysia — bukan serangan ke atas Malaysia.';
+const ORIGINS_LABEL = 'Negara asal serangan L7 ke atas Malaysia (24 jam)';
+
+export default {
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(refresh(env).catch((err) => console.error('refresh gagal:', err && err.message)));
+  },
+
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/data') {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return json({ ok: false, error: 'method_not_allowed' }, 405);
+      }
+      let raw = null;
+      try {
+        raw = await env.RADAR_KV.get(KV_KEY);
+      } catch {
+        return json({ ok: false, error: 'kv_unavailable' }, 503);
+      }
+      if (!raw) {
+        return json(
+          { ok: false, error: 'no_data', message: 'Data belum tersedia. Cron pertama dijadualkan setiap 15 minit.' },
+          200,
+          { 'Cache-Control': 'no-store' },
+        );
+      }
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        return json({ ok: false, error: 'bad_cache' }, 500);
+      }
+      return json({ ok: true, ...data }, 200, { 'Cache-Control': 'public, max-age=60' });
+    }
+    if (url.pathname.startsWith('/api/')) return json({ ok: false, error: 'not_found' }, 404);
+    return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Panggilan API Radar                                                 */
+/* ------------------------------------------------------------------ */
+
+async function radarGet(path, params, token) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (Array.isArray(v)) v.forEach((x) => qs.append(k, String(x)));
+    else if (v !== undefined && v !== null) qs.append(k, String(v));
+  }
+  let res;
+  try {
+    res = await fetch(`${RADAR_API}${path}?${qs}`, {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (err) {
+    throw new Error(`Ralat rangkaian (${(err && err.name) || 'ralat'})`);
+  }
+  let body = null;
+  try {
+    body = await res.json();
+  } catch {
+    /* badan bukan JSON */
+  }
+  if (!res.ok || !body || body.success === false || body.result === undefined) {
+    const detail =
+      (body && Array.isArray(body.errors) && body.errors.map((e) => e && e.message).filter(Boolean).join('; ')) ||
+      res.statusText ||
+      'tiada butiran';
+    // Nota: mesej ralat tidak mengandungi token atau URL penuh.
+    throw new Error(`HTTP ${res.status}: ${String(detail).slice(0, 160)}`);
+  }
+  return body.result;
+}
+
+function parseSeries(result, label, extra = {}) {
+  const meta = (result && result.meta) || {};
+  const key = result && Object.keys(result).find((k) => /^serie_\d+$/.test(k) && result[k] && Array.isArray(result[k].timestamps));
+  const serie = key ? result[key] : null;
+  const timestamps = [];
+  const values = [];
+  if (serie) {
+    for (let i = 0; i < serie.timestamps.length; i++) {
+      const v = Number(serie.values && serie.values[i]);
+      if (Number.isFinite(v)) {
+        timestamps.push(serie.timestamps[i]);
+        values.push(v);
+      }
+    }
+  }
+  if (values.length === 0) throw new Error('tiada titik data dalam respons');
+  const dr = Array.isArray(meta.dateRange) ? meta.dateRange[0] : meta.dateRange || null;
+  return {
+    label,
+    timestamps,
+    values,
+    normalization: meta.normalization || null,
+    units: Array.isArray(meta.units)
+      ? meta.units.slice(0, 3).map((u) => ({ name: String((u && u.name) ?? ''), value: String((u && u.value) ?? '') }))
+      : [],
+    startTime: (dr && dr.startTime) || timestamps[0] || null,
+    endTime: (dr && dr.endTime) || timestamps[timestamps.length - 1] || null,
+    lastUpdated: meta.lastUpdated || null,
+    error: null,
+    ...extra,
+  };
+}
+
+async function fetchL3(token) {
+  const r = await radarGet(
+    '/attacks/layer3/timeseries',
+    {
+      aggInterval: '1h',
+      dateRange: '1d',
+      location: LOCATION,
+      direction: 'TARGET',
+      metric: 'BYTES',
+      normalization: 'MIN0_MAX',
+      name: 'l3',
+      format: 'json',
+    },
+    token,
+  );
+  return parseSeries(r, L3_LABEL, { note: L3_NOTE });
+}
+
+async function fetchL7(token) {
+  const r = await radarGet(
+    '/attacks/layer7/timeseries',
+    {
+      aggInterval: '1h',
+      dateRange: '1d',
+      location: LOCATION,
+      normalization: 'MIN0_MAX',
+      name: 'l7',
+      format: 'json',
+    },
+    token,
+  );
+  return parseSeries(r, L7_LABEL, { note: L7_NOTE });
+}
+
+function topRows(result, field) {
+  const rows = Array.isArray(result && result.top_0) ? result.top_0 : [];
+  return rows
+    .map((r) => ({
+      code: String((r && r[field + 'CountryAlpha2']) || '').toUpperCase(),
+      name: String((r && r[field + 'CountryName']) || (r && r[field + 'CountryAlpha2']) || ''),
+      value: Number(r && r.value),
+    }))
+    .filter((r) => r.code.length === 2 && Number.isFinite(r.value))
+    .map((r) => ({ ...r, value: Math.round(r.value * 1000) / 1000 }))
+    .sort((a, b) => b.value - a.value);
+}
+
+function sameRows(a, b) {
+  return (
+    a.length === b.length &&
+    a.every((r, i) => r.code === b[i].code && Math.abs(r.value - b[i].value) < 0.0001)
+  );
+}
+
+// Sandaran: pasangan serangan L7 global, ditapis sasaran = MY.
+async function fetchPairsTargetingMy(token) {
+  const base = { dateRange: '1d', limit: '200', limitDirection: 'TARGET', normalization: 'PERCENTAGE', format: 'json' };
+  let r;
+  try {
+    r = await radarGet('/attacks/layer7/top/attacks', { ...base, limitPerLocation: '200' }, token);
+  } catch {
+    r = await radarGet('/attacks/layer7/top/attacks', base, token);
+  }
+  const map = new Map();
+  for (const row of (r && r.top_0) || []) {
+    if (String((row && row.targetCountryAlpha2) || '').toUpperCase() !== LOCATION) continue;
+    const code = String((row && row.originCountryAlpha2) || '').toUpperCase();
+    const v = Number(row && row.value);
+    if (code.length !== 2 || !Number.isFinite(v)) continue;
+    const cur = map.get(code) || { code, name: String(row.originCountryName || code), value: 0 };
+    cur.value += v;
+    map.set(code, cur);
+  }
+  const rows = [...map.values()]
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 8)
+    .map((x) => ({ ...x, value: Math.round(x.value * 1000) / 1000 }));
+  return { rows, lastUpdated: (r && r.meta && r.meta.lastUpdated) || null };
+}
+
+async function fetchOrigins(token) {
+  let primaryErr = null;
+  try {
+    const primary = await radarGet(
+      '/attacks/layer7/top/locations/origin',
+      { location: LOCATION, dateRange: '1d', limit: '10', format: 'json' },
+      token,
+    );
+    const myRows = topRows(primary, 'origin');
+    if (myRows.length > 0) {
+      // Semakan kewarasan: pastikan penapis `location` benar-benar digunakan.
+      let filterApplied = true;
+      try {
+        const global = await radarGet('/attacks/layer7/top/locations/origin', { dateRange: '1d', limit: '10', format: 'json' }, token);
+        const gRows = topRows(global, 'origin');
+        if (gRows.length > 0 && sameRows(myRows, gRows)) filterApplied = false;
+      } catch {
+        /* semakan gagal: anggap penapis digunakan */
+      }
+      if (filterApplied) {
+        return {
+          label: ORIGINS_LABEL,
+          rows: myRows.slice(0, 8),
+          method: 'locations',
+          note: 'Negara asal bagi serangan L7 yang menyasarkan Malaysia (24 jam). Nilai ialah peratus seperti dilaporkan Cloudflare Radar, bukan bilangan serangan.',
+          lastUpdated: (primary.meta && primary.meta.lastUpdated) || null,
+          error: null,
+        };
+      }
+    }
+    primaryErr = new Error('senarai lokasi asal kosong atau penapis lokasi diabaikan');
+  } catch (err) {
+    primaryErr = err;
+  }
+
+  const fb = await fetchPairsTargetingMy(token);
+  if (fb.rows.length > 0) {
+    return {
+      label: ORIGINS_LABEL,
+      rows: fb.rows,
+      method: 'pairs',
+      note: 'Dikira daripada pasangan serangan L7 Radar dengan sasaran Malaysia (24 jam). Nilai ialah peratus daripada semua permintaan L7 yang dimitigasi di seluruh dunia.',
+      lastUpdated: fb.lastUpdated,
+      error: null,
+    };
+  }
+  throw primaryErr || new Error('tiada data negara asal untuk Malaysia');
+}
+
+/* ------------------------------------------------------------------ */
+/* Status & statistik                                                  */
+/* ------------------------------------------------------------------ */
+
+function median(arr) {
+  const a = arr.filter(Number.isFinite).sort((x, y) => x - y);
+  if (a.length === 0) return null;
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+const round = (v, d) => (v === null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
+
+/** "Naik" jika nilai terkini > 1.5 x median 24 jam; selain itu "Biasa". */
+function statusOf(section) {
+  if (!section || !Array.isArray(section.values) || section.values.length < 2) return null;
+  const values = section.values.filter(Number.isFinite);
+  if (values.length < 2) return null;
+  const latest = values[values.length - 1];
+  const med = median(values);
+  const naik = med === 0 ? latest > 0 : latest > 1.5 * med;
+  return {
+    level: naik ? 'Naik' : 'Biasa',
+    latest: round(latest, 4),
+    median: round(med, 4),
+    ratio: med > 0 ? round(latest / med, 2) : null,
+    points: values.length,
+    rule: 'nilai terkini > 1.5 x median 24 jam',
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Data contoh (tiada token)                                           */
+/* ------------------------------------------------------------------ */
+
+function wave(i, n, base, a1, a2, rise) {
+  const ramp = rise ? Math.max(0, (i - (n - 5)) / 5) * rise : 0;
+  const v = base + a1 * Math.sin(i / 2.9) + a2 * Math.sin(i / 1.6 + 1.1) + 0.15 * Math.cos(i / 4.3) + ramp;
+  return Math.round(Math.max(0.02, Math.min(1, v)) * 1000) / 1000;
+}
+
+function buildSample(now = new Date()) {
+  const end = Math.floor(now.getTime() / 3600000) * 3600000;
+  const timestamps = Array.from({ length: 24 }, (_, i) => new Date(end - (23 - i) * 3600000).toISOString());
+  // L3: sedikit kenaikan pada jam terakhir supaya lencana "Naik" boleh dilihat (data contoh sahaja).
+  const l3Values = timestamps.map((_, i) => wave(i, 24, 0.22, 0.06, 0.03, 0.5));
+  const l7Values = timestamps.map((_, i) => wave(i, 24, 0.3, 0.022, 0.02, 0));
+  const l3 = {
+    label: L3_LABEL,
+    timestamps,
+    values: l3Values,
+    normalization: 'MIN0_MAX',
+    units: [{ name: '*', value: 'bytes' }],
+    startTime: timestamps[0],
+    endTime: timestamps[23],
+    lastUpdated: new Date(end).toISOString(),
+    note: L3_NOTE,
+    error: null,
+  };
+  const l7 = {
+    label: L7_LABEL,
+    timestamps,
+    values: l7Values,
+    normalization: 'MIN0_MAX',
+    units: [{ name: '*', value: 'bytes' }],
+    startTime: timestamps[0],
+    endTime: timestamps[23],
+    lastUpdated: new Date(end).toISOString(),
+    note: L7_NOTE,
+    error: null,
+  };
+  const origins = {
+    label: ORIGINS_LABEL,
+    rows: [
+      { code: 'US', name: 'United States', value: 18.4 },
+      { code: 'SG', name: 'Singapore', value: 14.2 },
+      { code: 'CN', name: 'China', value: 11.7 },
+      { code: 'ID', name: 'Indonesia', value: 8.9 },
+      { code: 'DE', name: 'Germany', value: 5.1 },
+      { code: 'BR', name: 'Brazil', value: 4.3 },
+      { code: 'IN', name: 'India', value: 3.6 },
+      { code: 'NL', name: 'Netherlands', value: 3.1 },
+    ],
+    method: 'sample',
+    note: 'Data contoh sahaja — bukan data sebenar Cloudflare Radar.',
+    lastUpdated: new Date(end).toISOString(),
+    error: null,
+  };
+  return {
+    generatedAt: now.toISOString(),
+    source: 'sample',
+    stale: false,
+    staleSince: null,
+    errors: [],
+    notice: 'DATA CONTOH — bukan data sebenar Cloudflare Radar',
+    sections: { l3, l7, origins },
+    status: { l3: statusOf(l3), l7: statusOf(l7) },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Cron: ambil, gabung dengan data baik terakhir, simpan ke KV         */
+/* ------------------------------------------------------------------ */
+
+async function readPrev(env) {
+  try {
+    const raw = await env.RADAR_KV.get(KV_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function refresh(env) {
+  const token = env.CF_API_TOKEN;
+  if (!token) {
+    const sample = buildSample(new Date());
+    await env.RADAR_KV.put(KV_KEY, JSON.stringify(sample));
+    return sample;
+  }
+
+  const prev = await readPrev(env);
+  const prevLive = prev && prev.source === 'live' && prev.sections ? prev.sections : {};
+
+  const jobs = [
+    ['l3', () => fetchL3(token)],
+    ['l7', () => fetchL7(token)],
+    ['origins', () => fetchOrigins(token)],
+  ];
+  const settled = await Promise.all(
+    jobs.map(([k, job]) =>
+      job().then(
+        (v) => ({ k, v, e: null }),
+        (err) => ({ k, v: null, e: String((err && err.message) || err) }),
+      ),
+    ),
+  );
+
+  const out = {
+    generatedAt: new Date().toISOString(),
+    source: 'live',
+    stale: false,
+    staleSince: null,
+    errors: [],
+    sections: {},
+  };
+  for (const { k, v, e } of settled) {
+    if (v) {
+      out.sections[k] = { ...v, error: null };
+      continue;
+    }
+    out.errors.push(`${k}: ${e}`);
+    const old = prevLive[k];
+    if (old && Array.isArray(old.values || old.rows)) {
+      // Kekalkan data baik terakhir untuk bahagian ini dan tandakan ralat.
+      out.sections[k] = { ...old, error: e, staleSince: (prev.staleSince || prevLive[k].staleSince || prev.generatedAt) || null };
+    } else {
+      out.sections[k] = { error: e, label: null, values: [], timestamps: [], rows: [] };
+    }
+  }
+
+  out.stale = out.errors.length > 0;
+  out.staleSince = out.stale ? (prev && (prev.staleSince || prev.generatedAt)) || null : null;
+  out.status = { l3: statusOf(out.sections.l3), l7: statusOf(out.sections.l7) };
+
+  await env.RADAR_KV.put(KV_KEY, JSON.stringify(out));
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+
+function json(obj, status = 200, headers = {}) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
+  });
+}
