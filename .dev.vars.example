@@ -1,0 +1,4 @@
+# Salin fail ini ke .dev.vars (di-.gitignore) untuk ujian tempatan dengan data sebenar.
+# Buat token di https://dash.cloudflare.com/profile/api-tokens -> Create Token -> Custom token
+# Kebenaran: Account | Radar | Read
+CF_API_TOKEN=tampal_token_anda_di_sini

@@ -62,6 +62,18 @@ Selepas deploy, buka URL `https://radar-serangan-my.<subdomain-anda>.workers.dev
 
 Untuk menguji dengan data **contoh** tanpa token: langkau langkah 4 (jangan tetapkan secret). Cron akan menyimpan data contoh dan halaman memaparkan banner **DATA CONTOH**.
 
+## Tukar daripada data contoh (olok-olok) kepada data sebenar
+
+Data contoh hanya muncul apabila Worker **tidak nampak** `CF_API_TOKEN`. Untuk hidupkan data sebenar:
+
+1. Buat token di <https://dash.cloudflare.com/profile/api-tokens> → *Create Token* → *Custom token* → kebenaran **Account → Radar → Read** (token ini tidak perlu akses lain).
+2. **Produksi:** `npx wrangler secret put CF_API_TOKEN` (tampal token bila diminta), kemudian `npx wrangler deploy` jika belum deploy.
+3. **Tempatan:** salin `.dev.vars.example` → `.dev.vars` dan isi `CF_API_TOKEN=...`, kemudian jalankan semula `npx wrangler dev`. (`.dev.vars` sudah di-.gitignore — jangan sekali-kali commit token.)
+4. Cetus kitaran seterusnya: produksi tunggu ≤15 minit (atau *Triggers → Cron Triggers → Run* di dashboard), tempatan: `curl "http://localhost:8787/__scheduled?cron=*/15+*+*+*+*"`.
+5. Semak `curl https://<url-anda>/api/data | head -c 200` — patut tunjuk `"source":"live"` dan banner kuning "DATA CONTOH" hilang. Data contoh dalam KV ditimpa terus oleh data sebenar pada kitaran pertama.
+
+Jika token salah/tamatan tamat, halaman **tidak** kembali ke "DATA CONTOH" — ia memaparkan data baik terakhir dengan banner merah "DATA MUNGKIN LAPUK" dan mesej ralat (cth. `HTTP 403: Invalid access token`) pada setiap bahagian, jadi masalah token mudah dikesan.
+
 ## Ujian tempatan
 
 ```bash
