@@ -195,7 +195,7 @@
     <p><b>Tentang data:</b> “L3/L4 menyasarkan Malaysia” menggunakan penapis sasaran (<code>direction=TARGET</code>, <code>location=MY</code>) bagi siri masa serangan rangkaian. Bagi L3/L4, lokasi ditentukan oleh lokasi pusat data Cloudflare, bukan IP sumber (kerana IP sumber boleh dipalsukan).</p>
     <p>Endpoint siri masa L7 Radar hanya menapis mengikut lokasi <b>sumber</b> (tiada pilihan sasaran), jadi carta L7 menunjukkan serangan yang <b>berasal dari</b> Malaysia — bukan serangan ke atas Malaysia. Senarai negara asal di peta ialah negara asal serangan L7 yang menyasarkan Malaysia.</p>
     <p>Arka pada peta menggambarkan trend agregat bagi tempoh 24 jam dan <b>bukan</b> serangan langsung individu. Nilai L7 ialah peratus seperti dilaporkan Radar, bukan bilangan serangan. Data Radar hanya meliputi trafik yang diperhatikan oleh Cloudflare.</p>
-    <p>Tiada iklan di laman ini. Tiada token API dihantar ke pelayar — pelawat hanya membaca data tersimpan melalui <code>/api/data</code>.</p>
+    <p>Tiada iklan di laman ini. Tiada token API dihantar ke pelayar — pelawat hanya membaca data melalui Function pelayan di <code>/api/data</code>.</p>
   </footer>
 </div>
 
@@ -238,7 +238,7 @@
   }
   function emptyMsg(what){
     if (state.data && state.data.source === 'sample') return 'Tiada data (data contoh tidak lengkap).';
-    if (state.data && state.data.stale) return 'Tiada data terkini — kemas kini gagal dan tiada data baik terdahulu untuk ' + what + '. Cuba lagi selepas kitaran cron seterusnya (15 minit).';
+    if (state.data && state.data.stale) return 'Tiada data terkini — kemas kini gagal dan tiada data baik terdahulu untuk ' + what + '. Cuba lagi sebentar lagi (data dimuat semula apabila cache tamat, dalam 15 minit).';
     return 'Tiada data untuk ' + what + ' pada masa ini.';
   }
   function median(arr){
@@ -396,7 +396,7 @@
   /* ---------------- Render: banners & header ---------------- */
   function renderBanners(d){
     var b = $('banner');
-    if (!d) { b.className = 'banner empty show'; b.textContent = 'Data belum tersedia. Cron pertama akan mengisi data dalam masa 15 minit.'; return; }
+    if (!d) { b.className = 'banner empty show'; b.textContent = 'Data belum tersedia. Cuba muat semula halaman sebentar lagi.'; return; }
     var msgs = [], cls = 'banner show ';
     if (d.source === 'sample') { msgs.push('DATA CONTOH — tiada token API ditetapkan; nombor di bawah ialah data olok-olok, bukan data sebenar Cloudflare Radar.'); cls += 'sample'; }
     else if (d.stale) { msgs.push('DATA MUNGKIN LAPUK — sebahagian kemas kini gagal' + (d.staleSince ? ' sejak ' + fmtTime(d.staleSince, true) + ' MYT' : '') + '. Data baik terakhir dipaparkan.'); cls += 'stale'; }

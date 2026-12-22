@@ -1,0 +1,13 @@
+{
+  "name": "radar-serangan-my",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Paparan status serangan siber Malaysia daripada Cloudflare Radar (Vercel)",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "node scripts/local-dev.mjs"
+  }
+}

@@ -1,5 +1,8 @@
 node_modules/
-.wrangler/
+.vercel/
+.env
+.env.local
 .dev.vars
 .DS_Store
 *.log
+.wrangler/

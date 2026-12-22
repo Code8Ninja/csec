@@ -1,10 +1,21 @@
 /**
- * Radar Serangan Siber Malaysia — satu Cloudflare Worker.
+ * Radar Serangan Siber Malaysia — logik data untuk Vercel.
  *
- *  - Cron (setiap 15 minit) mengambil data Cloudflare Radar, simpan ke Workers KV (kunci `radar:my:latest`).
- *  - Pelawat hanya membaca GET /api/data (dibaca dari KV). Token CF_API_TOKEN tidak pernah dihantar ke pelayar.
- *  - Jika satu panggilan API gagal, bahagian itu mengekalkan data baik yang terakhir dan ditanda `stale`.
- *  - Jika CF_API_TOKEN tiada, data contoh dijana dan ditanda source: "sample" (paparan: "DATA CONTOH").
+ * Fail ini (`api/_radar.js`, awalan `_` bermaksud BUKAN endpoint) mengandungi
+ * semua logik pengambilan data Cloudflare Radar. Endpoint-nya ialah
+ * `api/data.js` yang memanggil `getRadarData(process.env.CF_API_TOKEN)`.
+ *
+ * Kenapa tiada KV/cron seperti versi Cloudflare Worker dulu:
+ *  - Vercel Hobby hanya membenarkan Cron sekali sehari (lebih kerap = deploy gagal),
+ *    jadi Function ini dipanggil apabila diperlukan dan jawapannya dicache di
+ *    pinggir Vercel selama 15 minit (header `s-maxage=900` dalam api/data.js).
+ *  - Data baik terakhir disimpan dalam ingatan proses ("last good") sebagai
+ *    sandaran jika Radar gagal semasa instance Function masih panas. Jika
+ *    instance sejuk dan Radar gagal, bahagian itu melaporkan tiada data dengan
+ *    mesej ralat — halaman memaparkan keadaan itu dengan jujur.
+ *  - Token `CF_API_TOKEN` hanya dibaca di pelayan; tidak pernah dihantar ke pelayar.
+ *  - Jika token tiada, data contoh dijana dan ditanda source: "sample"
+ *    (paparan: "DATA CONTOH").
  *
  * Rujukan semantik Radar (disemak pada dokumentasi rasmi):
  *  - L3 timeseries: `direction=TARGET` + `location=MY` => serangan yang menyasarkan Malaysia.
@@ -16,7 +27,6 @@
  */
 
 const RADAR_API = 'https://api.cloudflare.com/client/v4/radar';
-const KV_KEY = 'radar:my:latest';
 const LOCATION = 'MY';
 
 const L3_LABEL = 'Serangan L3/L4 (DDoS) yang menyasarkan Malaysia';
@@ -27,42 +37,8 @@ const L7_NOTE =
   'Endpoint siri masa L7 Cloudflare Radar hanya menapis mengikut lokasi sumber (tiada pilihan sasaran). Jadi carta ini menunjukkan serangan yang BERASAL dari Malaysia — bukan serangan ke atas Malaysia.';
 const ORIGINS_LABEL = 'Negara asal serangan L7 ke atas Malaysia (24 jam)';
 
-export default {
-  async scheduled(_event, env, ctx) {
-    ctx.waitUntil(refresh(env).catch((err) => console.error('refresh gagal:', err && err.message)));
-  },
-
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname === '/api/data') {
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
-        return json({ ok: false, error: 'method_not_allowed' }, 405);
-      }
-      let raw = null;
-      try {
-        raw = await env.RADAR_KV.get(KV_KEY);
-      } catch {
-        return json({ ok: false, error: 'kv_unavailable' }, 503);
-      }
-      if (!raw) {
-        return json(
-          { ok: false, error: 'no_data', message: 'Data belum tersedia. Cron pertama dijadualkan setiap 15 minit.' },
-          200,
-          { 'Cache-Control': 'no-store' },
-        );
-      }
-      let data;
-      try {
-        data = JSON.parse(raw);
-      } catch {
-        return json({ ok: false, error: 'bad_cache' }, 500);
-      }
-      return json({ ok: true, ...data }, 200, { 'Cache-Control': 'public, max-age=60' });
-    }
-    if (url.pathname.startsWith('/api/')) return json({ ok: false, error: 'not_found' }, 404);
-    return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
-  },
-};
+// Sandaran dalam ingatan: bahagian baik terakhir yang berjaya dimuat turun.
+let lastGood = { sections: {}, generatedAt: null };
 
 /* ------------------------------------------------------------------ */
 /* Panggilan API Radar                                                 */
@@ -78,7 +54,7 @@ async function radarGet(path, params, token) {
   try {
     res = await fetch(`${RADAR_API}${path}?${qs}`, {
       headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(10000),
     });
   } catch (err) {
     throw new Error(`Ralat rangkaian (${(err && err.name) || 'ralat'})`);
@@ -369,28 +345,15 @@ function buildSample(now = new Date()) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Cron: ambil, gabung dengan data baik terakhir, simpan ke KV         */
+/* Ambil data: gabung dengan data baik terakhir (ingatan), tandai stale */
 /* ------------------------------------------------------------------ */
 
-async function readPrev(env) {
-  try {
-    const raw = await env.RADAR_KV.get(KV_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
+export async function getRadarData(token) {
+  if (!token) return buildSample(new Date());
 
-async function refresh(env) {
-  const token = env.CF_API_TOKEN;
-  if (!token) {
-    const sample = buildSample(new Date());
-    await env.RADAR_KV.put(KV_KEY, JSON.stringify(sample));
-    return sample;
-  }
-
-  const prev = await readPrev(env);
-  const prevLive = prev && prev.source === 'live' && prev.sections ? prev.sections : {};
+  const prevSections = lastGood.sections || {};
+  const prevGeneratedAt = lastGood.generatedAt;
+  const generatedAt = new Date().toISOString();
 
   const jobs = [
     ['l3', () => fetchL3(token)],
@@ -407,7 +370,7 @@ async function refresh(env) {
   );
 
   const out = {
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     source: 'live',
     stale: false,
     staleSince: null,
@@ -417,31 +380,24 @@ async function refresh(env) {
   for (const { k, v, e } of settled) {
     if (v) {
       out.sections[k] = { ...v, error: null };
+      lastGood.sections[k] = out.sections[k];
       continue;
     }
     out.errors.push(`${k}: ${e}`);
-    const old = prevLive[k];
+    const old = prevSections[k];
     if (old && Array.isArray(old.values || old.rows)) {
       // Kekalkan data baik terakhir untuk bahagian ini dan tandakan ralat.
-      out.sections[k] = { ...old, error: e, staleSince: (prev.staleSince || prevLive[k].staleSince || prev.generatedAt) || null };
+      out.sections[k] = { ...old, error: e, staleSince: old.staleSince || prevGeneratedAt || null };
     } else {
       out.sections[k] = { error: e, label: null, values: [], timestamps: [], rows: [] };
     }
   }
+  if (settled.some((s) => s.v)) lastGood.generatedAt = generatedAt;
 
   out.stale = out.errors.length > 0;
-  out.staleSince = out.stale ? (prev && (prev.staleSince || prev.generatedAt)) || null : null;
+  out.staleSince = out.stale ? prevGeneratedAt : null;
   out.status = { l3: statusOf(out.sections.l3), l7: statusOf(out.sections.l7) };
-
-  await env.RADAR_KV.put(KV_KEY, JSON.stringify(out));
   return out;
 }
 
-/* ------------------------------------------------------------------ */
-
-function json(obj, status = 200, headers = {}) {
-  return new Response(JSON.stringify(obj), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
-  });
-}
+export { buildSample, statusOf };
