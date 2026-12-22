@@ -78,20 +78,30 @@ async function radarGet(path, params, token) {
 
 function parseSeries(result, label, extra = {}) {
   const meta = (result && result.meta) || {};
-  const key = result && Object.keys(result).find((k) => /^serie_\d+$/.test(k) && result[k] && Array.isArray(result[k].timestamps));
-  const serie = key ? result[key] : null;
+  const keys = result && typeof result === 'object' ? Object.keys(result) : [];
+  // Nama siri dalam respons mengikuti parameter `name` yang dihantar (cth. "l3"),
+  // jadi jangan bergantung pada kunci "serie_0" sahaja — cari mana-mana kunci
+  // yang nilainya mempunyai array `timestamps`.
+  const key =
+    keys.find((k) => /^serie_\d+$/.test(k) && result[k] && Array.isArray(result[k].timestamps)) ||
+    keys.find((k) => result[k] && Array.isArray(result[k].timestamps));
+  const serie = key ? result[key] : result && Array.isArray(result.timestamps) ? result : null;
   const timestamps = [];
   const values = [];
   if (serie) {
     for (let i = 0; i < serie.timestamps.length; i++) {
-      const v = Number(serie.values && serie.values[i]);
+      const raw = serie.values && serie.values[i];
+      const v = Number(raw && typeof raw === 'object' ? raw.value : raw);
       if (Number.isFinite(v)) {
         timestamps.push(serie.timestamps[i]);
         values.push(v);
       }
     }
   }
-  if (values.length === 0) throw new Error('tiada titik data dalam respons');
+  if (values.length === 0) {
+    // Sertakan nama kunci sahaja (bukan nilai/token) untuk membantu diagnosis.
+    throw new Error(`tiada titik data dalam respons (kunci: ${keys.join(',').slice(0, 120) || 'tiada'})`);
+  }
   const dr = Array.isArray(meta.dateRange) ? meta.dateRange[0] : meta.dateRange || null;
   return {
     label,
@@ -186,7 +196,9 @@ async function fetchPairsTargetingMy(token) {
     .sort((a, b) => b.value - a.value)
     .slice(0, 8)
     .map((x) => ({ ...x, value: Math.round(x.value * 1000) / 1000 }));
-  return { rows, lastUpdated: (r && r.meta && r.meta.lastUpdated) || null };
+  const allRows = Array.isArray(r && r.top_0) ? r.top_0 : [];
+  const targets = [...new Set(allRows.map((row) => String((row && row.targetCountryAlpha2) || '').toUpperCase()).filter(Boolean))].slice(0, 8);
+  return { rows, lastUpdated: (r && r.meta && r.meta.lastUpdated) || null, total: allRows.length, targets };
 }
 
 async function fetchOrigins(token) {
@@ -221,7 +233,11 @@ async function fetchOrigins(token) {
         };
       }
     }
-    primaryErr = new Error('senarai lokasi asal kosong atau penapis lokasi diabaikan');
+    primaryErr = new Error(
+      myRows.length === 0
+        ? `senarai lokasi asal (location=MY) kosong (kunci: ${primary && typeof primary === 'object' ? Object.keys(primary).join(',').slice(0, 80) : 'tiada'})`
+        : 'penapis location diabaikan (senarai sama dengan global)',
+    );
   } catch (err) {
     primaryErr = err;
   }
@@ -239,7 +255,9 @@ async function fetchOrigins(token) {
       error: null,
     };
   }
-  throw primaryErr || new Error('tiada data negara asal untuk Malaysia');
+  throw new Error(
+    `${(primaryErr && primaryErr.message) || 'tiada data negara asal untuk Malaysia'}; pairs: ${fb.total} baris, sasaran: ${fb.targets.join(',') || '-'}`,
+  );
 }
 
 /* ------------------------------------------------------------------ */
