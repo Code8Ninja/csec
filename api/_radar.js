@@ -173,32 +173,49 @@ function sameRows(a, b) {
   );
 }
 
-// Sandaran: pasangan serangan L7 global, ditapis sasaran = MY.
+// Sandaran: pasangan serangan L7, ditapis sasaran = MY di pihak kita.
+// Spesifikasi top/attacks memang mempunyai parameter `location`; kita cuba
+// beberapa strategi (tapisan lokasi dahulu, kemudian had lebih besar) dan
+// guna hasil pertama yang mengandungi pasangan bersasaran Malaysia.
 async function fetchPairsTargetingMy(token) {
-  const base = { dateRange: '1d', limit: '200', limitDirection: 'TARGET', normalization: 'PERCENTAGE', format: 'json' };
-  let r;
-  try {
-    r = await radarGet('/attacks/layer7/top/attacks', { ...base, limitPerLocation: '200' }, token);
-  } catch {
-    r = await radarGet('/attacks/layer7/top/attacks', base, token);
+  const base = { dateRange: '1d', normalization: 'PERCENTAGE', format: 'json' };
+  const attempts = [
+    { location: LOCATION, limit: '200', limitPerLocation: '200', limitDirection: 'TARGET' },
+    { limit: '1000', limitPerLocation: '1000', limitDirection: 'TARGET' },
+    { limit: '1000' },
+  ];
+  let lastErr = null;
+  let best = { rows: [], lastUpdated: null, total: 0, targets: [] };
+  for (const params of attempts) {
+    let r;
+    try {
+      r = await radarGet('/attacks/layer7/top/attacks', { ...base, ...params }, token);
+    } catch (err) {
+      lastErr = err;
+      continue;
+    }
+    const allRows = Array.isArray(r && r.top_0) ? r.top_0 : [];
+    const map = new Map();
+    for (const row of allRows) {
+      if (String((row && row.targetCountryAlpha2) || '').toUpperCase() !== LOCATION) continue;
+      const code = String((row && row.originCountryAlpha2) || '').toUpperCase();
+      const v = Number(row && row.value);
+      if (code.length !== 2 || !Number.isFinite(v)) continue;
+      const cur = map.get(code) || { code, name: String(row.originCountryName || code), value: 0 };
+      cur.value += v;
+      map.set(code, cur);
+    }
+    const rows = [...map.values()]
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 8)
+      .map((x) => ({ ...x, value: Math.round(x.value * 1000) / 1000 }));
+    const targets = [...new Set(allRows.map((row) => String((row && row.targetCountryAlpha2) || '').toUpperCase()).filter(Boolean))].slice(0, 8);
+    const info = { rows, lastUpdated: (r && r.meta && r.meta.lastUpdated) || null, total: allRows.length, targets };
+    if (rows.length > 0) return info;
+    if (info.total > 0) best = info;
   }
-  const map = new Map();
-  for (const row of (r && r.top_0) || []) {
-    if (String((row && row.targetCountryAlpha2) || '').toUpperCase() !== LOCATION) continue;
-    const code = String((row && row.originCountryAlpha2) || '').toUpperCase();
-    const v = Number(row && row.value);
-    if (code.length !== 2 || !Number.isFinite(v)) continue;
-    const cur = map.get(code) || { code, name: String(row.originCountryName || code), value: 0 };
-    cur.value += v;
-    map.set(code, cur);
-  }
-  const rows = [...map.values()]
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 8)
-    .map((x) => ({ ...x, value: Math.round(x.value * 1000) / 1000 }));
-  const allRows = Array.isArray(r && r.top_0) ? r.top_0 : [];
-  const targets = [...new Set(allRows.map((row) => String((row && row.targetCountryAlpha2) || '').toUpperCase()).filter(Boolean))].slice(0, 8);
-  return { rows, lastUpdated: (r && r.meta && r.meta.lastUpdated) || null, total: allRows.length, targets };
+  if (best.total === 0 && lastErr) throw lastErr;
+  return best;
 }
 
 async function fetchOrigins(token) {
