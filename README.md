@@ -16,7 +16,7 @@ Semuanya dalam **satu Cloudflare Worker** (JavaScript, tanpa kerangka, tiada pan
 | --- | --- | --- |
 | Carta L3/L4 | `GET /radar/attacks/layer3/timeseries?location=MY&direction=TARGET&dateRange=1d&aggInterval=1h&metric=BYTES&normalization=MIN0_MAX` | Serangan rangkaian (DDoS) yang **menyasarkan Malaysia** (`direction=TARGET`). Bagi L3/L4, lokasi ditentukan oleh lokasi pusat data Cloudflare (bukan IP sumber) kerana IP sumber boleh dipalsukan. |
 | Carta L7 | `GET /radar/attacks/layer7/timeseries?location=MY&dateRange=1d&aggInterval=1h&normalization=MIN0_MAX` | Endpoint siri masa L7 **tiada** parameter `direction`; `location=MY` bermaksud lokasi **sumber**. Jadi carta ini ialah serangan web yang **berasal dari Malaysia** — dilabel begitu pada halaman, bukan "menyasarkan Malaysia". |
-| Negara asal L7 ke atas Malaysia | `GET /radar/attacks/layer7/top/locations/origin?location=MY&dateRange=1d&limit=10` | Mengikut glosari Cloudflare Radar, graf *Origin Location* bagi lokasi terpilih = dari mana serangan yang **menyasarkan** lokasi itu datang. Skema OpenAPI tidak menyenaraikan `location` pada endpoint ini, jadi Worker menyemak kewarasan (membandingkan dengan senarai global); jika penapis diabaikan, Worker jatuh ke sandaran: `GET /radar/attacks/layer7/top/attacks?...&limitDirection=TARGET&normalization=PERCENTAGE`, ditapis `targetCountryAlpha2 === "MY"`. |
+| Negara asal L7 ke atas Malaysia | `GET /radar/attacks/layer7/top/locations/origin?location=MY&dateRange=1d&limit=10` | Mengikut glosari Cloudflare Radar, graf *Origin Location* bagi lokasi terpilih = dari mana serangan yang **menyasarkan** lokasi itu datang. Spesifikasi OpenAPI (versi `2027-04-01.air`) masih tidak menyenaraikan `location` pada endpoint ini, jadi Worker menyemak kewarasan (membandingkan dengan senarai global); jika penapis diabaikan, Worker jatuh ke sandaran: `GET /radar/attacks/layer7/top/attacks?...&limitDirection=TARGET&normalization=PERCENTAGE`, ditapis `targetCountryAlpha2 === "MY"`. |
 
 Nota lain:
 
@@ -92,7 +92,7 @@ CF_API_TOKEN=token_anda_di_sini
   "sections": {
     "l3": { "label":"...", "timestamps":[], "values":[], "normalization":"MIN0_MAX", "units":[], "startTime":"...", "endTime":"...", "lastUpdated":"...", "note":"...", "error":null },
     "l7": { "...": "sama seperti l3" },
-    "origins": { "label":"...", "rows":[{"code":"US","name":"United States","value":18.4}], "method":"locations|pairs|sample", "note":"...", "lastUpdated":"...", "error":null }
+    "origins": { "label":"...", "rows":[{"code":"US","name":"United States","value":18.4}], "method":"locations|pairs|sample", "normalization":"PERCENTAGE", "units":["requests"], "note":"...", "lastUpdated":"...", "error":null }
   },
   "status": { "l3": {"level":"Biasa|Naik","latest":0.3,"median":0.2,"ratio":1.5}, "l7": {} }
 }

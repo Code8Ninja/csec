@@ -308,7 +308,7 @@
     }
     hint.textContent = o.label || 'Negara asal serangan L7 yang menyasarkan Malaysia.';
     var max = Math.max.apply(null, o.rows.map(function(r){ return r.value; })) || 1;
-    var isPct = o.method !== 'sample';
+    var isPct = o.normalization === 'PERCENTAGE' || o.method === 'pairs' || o.method === 'locations' || (o.method !== 'sample' && o.normalization == null);
     o.rows.forEach(function(r){
       var li = document.createElement('li');
       var pctW = Math.max(2, Math.round((r.value / max) * 100));
@@ -319,7 +319,11 @@
       list.appendChild(li);
     });
     var bits = [];
-    if (o.note) bits.push(o.note);
+    if (o.note) {
+      var extra = o.normalization && o.normalization !== 'PERCENTAGE' ? ' (Normalisasi Radar: ' + o.normalization + ')'
+        : (o.units && o.units.length && o.units[0] ? ' (Unit asas: ' + o.units[0] + ')' : '');
+      bits.push(o.note + extra);
+    }
     if (o.lastUpdated) bits.push('Data Radar dikemas kini: ' + fmtTime(o.lastUpdated, true) + ' MYT.');
     if (o.error) bits.push('⚠ Bahagian ini tidak dapat dikemas kini (' + o.error + '); memaparkan data baik terakhir' + (o.staleSince ? ' dari ' + fmtTime(o.staleSince, true) + ' MYT' : '') + '.');
     note.textContent = bits.join(' ');

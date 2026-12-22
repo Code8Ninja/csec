@@ -238,6 +238,8 @@ async function fetchOrigins(token) {
           rows: myRows.slice(0, 8),
           method: 'locations',
           note: 'Negara asal bagi serangan L7 yang menyasarkan Malaysia (24 jam). Nilai ialah peratus seperti dilaporkan Cloudflare Radar, bukan bilangan serangan.',
+          normalization: (primary.meta && primary.meta.normalization) || null,
+          units: (primary.meta && Array.isArray(primary.meta.units) ? primary.meta.units.slice(0, 3).map((u) => String((u && u.value) ?? '')) : []),
           lastUpdated: (primary.meta && primary.meta.lastUpdated) || null,
           error: null,
         };
@@ -255,6 +257,8 @@ async function fetchOrigins(token) {
       rows: fb.rows,
       method: 'pairs',
       note: 'Dikira daripada pasangan serangan L7 Radar dengan sasaran Malaysia (24 jam). Nilai ialah peratus daripada semua permintaan L7 yang dimitigasi di seluruh dunia.',
+      normalization: 'PERCENTAGE',
+      units: [],
       lastUpdated: fb.lastUpdated,
       error: null,
     };
@@ -346,6 +350,8 @@ function buildSample(now = new Date()) {
       { code: 'NL', name: 'Netherlands', value: 3.1 },
     ],
     method: 'sample',
+    normalization: 'MIN0_MAX',
+    units: [],
     note: 'Data contoh sahaja — bukan data sebenar Cloudflare Radar.',
     lastUpdated: new Date(end).toISOString(),
     error: null,
